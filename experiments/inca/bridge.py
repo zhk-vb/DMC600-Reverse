@@ -23,8 +23,7 @@ LOG = logging.getLogger("dmc600.inca")
 # A2ML for the subset of standard XCP IF_DATA emitted below.
 A2ML = """
   /begin A2ML
-    block "IF_DATA" taggedunion {
-      "XCP" taggedstruct {
+    taggedstruct XcpCommon {
         block "PROTOCOL_LAYER" struct {
           uint; uint; uint; uint; uint; uint; uint; uint; uchar; uint;
           enum { "BYTE_ORDER_MSB_LAST" = 0 };
@@ -56,17 +55,23 @@ A2ML = """
             (block "EVENT" struct {
               char[101]; char[9]; uint; enum { "DAQ" = 1 };
               uchar; uchar; uchar; uchar;
-              taggedstruct { "CONSISTENCY" enum { "EVENT" = 2 }; };
             })*;
           };
-        };
-        block "XCP_ON_TCP_IP" struct {
-          uint; uint; taggedunion { "ADDRESS" char[16]; };
         };
         block "DAQ_EVENT" taggedunion {
           "VARIABLE" taggedstruct {
             block "AVAILABLE_EVENT_LIST" taggedstruct { ("EVENT" uint)*; };
             block "DEFAULT_EVENT_LIST" taggedstruct { ("EVENT" uint)*; };
+          };
+        };
+    };
+    block "IF_DATA" taggedunion if_data {
+      "XCP" struct {
+        taggedstruct XcpCommon;
+        taggedstruct {
+          block "XCP_ON_TCP_IP" struct {
+            uint; uint; taggedunion { "ADDRESS" char[15]; };
+            taggedstruct XcpCommon;
           };
         };
       };
@@ -78,7 +83,7 @@ A2ML = """
 def write_a2l(path, port):
     events = "\n".join(
         f'      /begin EVENT "{name}" "{period}ms" {index} DAQ '
-        f'{len(PERIODS_MS)} {period // 10} {EVENT_UNIT} 0 CONSISTENCY EVENT /end EVENT'
+        f'{len(PERIODS_MS)} {period // 10} {EVENT_UNIT} 0 /end EVENT'
         for index, (period, name) in enumerate(zip(PERIODS_MS, EVENT_NAMES))
     )
     measurements = []
