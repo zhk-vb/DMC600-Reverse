@@ -4,9 +4,9 @@
 
 Windows 电脑可以独立通过 BLE 读取 DMC-600，并保存测量 CSV。真机抓包已确认 14 种功能码，覆盖交直流电压和电流、电阻、通断、二极管、电容、频率、温度、NCV、LIVE、浪涌和交直流同测。记录器还识别 HOLD 和开路超量限。各档位的验证范围见 [协议规格](docs/PROTOCOL.md)。
 
-## 下载 Windows EXE
+## 下载 Windows 版
 
-从 [GitHub Releases](https://github.com/zhk-vb/DMC600-Reverse/releases/latest) 下载 Windows x64 EXE，双击后选择 English 或简体中文。无需安装 Python。点击「播放演示」即可查看内置样本。
+从 [GitHub Releases](https://github.com/zhk-vb/DMC600-Reverse/releases/latest) 下载 Windows x64 ZIP，完整解压后打开 `DMC600-Reverse-Windows-x64.exe`，选择 English 或简体中文。请将 `_internal` 文件夹放在 EXE 旁边。无需安装 Python。点击「播放演示」即可查看内置样本。
 
 ## 从源码安装
 

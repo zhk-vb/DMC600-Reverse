@@ -6,7 +6,7 @@ An independent Windows dashboard and command-line recorder for the FNIRSI DMC-60
 
 ## Download for Windows
 
-Download the Windows x64 EXE from the [latest GitHub Release](https://github.com/zhk-vb/DMC600-Reverse/releases/latest). Double-click it and choose English or Simplified Chinese. Python does not need to be installed. Select **Play demo** to try the dashboard without a meter.
+Download the Windows x64 ZIP from the [latest GitHub Release](https://github.com/zhk-vb/DMC600-Reverse/releases/latest). Extract the whole folder, open `DMC600-Reverse-Windows-x64.exe`, and choose English or Simplified Chinese. Keep the `_internal` folder beside the EXE. Python does not need to be installed. Select **Play demo** to try the dashboard without a meter.
 
 ## Run from source
 
@@ -42,10 +42,10 @@ From a Windows x64 development environment with the dependencies installed:
 
 ```powershell
 .venv\Scripts\python -m pip install pyinstaller==6.22.3
-.\tools\build_windows.ps1 -Python .venv\Scripts\python.exe
+.\tools\build_windows.ps1 -Python .venv\Scripts\python.exe -DirectoryPackage
 ```
 
-The build writes `dist/DMC600-Reverse-Windows-x64.exe` and includes the demo recording.
+The build writes `dist/DMC600-Reverse-Windows-x64.zip` and includes the demo recording.
 
 ## Verification
 
