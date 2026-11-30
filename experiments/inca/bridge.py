@@ -105,8 +105,13 @@ def write_a2l(path, port):
             "  /end MEASUREMENT"
         )
     channels = "\n".join(measurements)
-    path.write_text(f"""ASAP2_VERSION 1 60
+    path.write_text(f"""ASAP2_VERSION 1 61
 /begin PROJECT DMC600 "DMC-600 INCA experiment"
+  /begin HEADER ""
+    VERSION "1.0"
+    PROJECT_NO DMC600
+  /end HEADER
+
 /begin MODULE DMC600 "Read-only XCP measurement"
 {A2ML}
   /begin MOD_COMMON ""
