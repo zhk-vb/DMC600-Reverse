@@ -378,6 +378,8 @@ class Dashboard:
         output.pack(fill="x", padx=24, pady=(0, 16))
         self.inca_button = ttk.Button(output, text=self.tr("启动 INCA 输出"), command=self.toggle_inca)
         self.inca_button.pack(side="left")
+        ttk.Button(output, text=self.tr("导出 INCA A2L"), command=self.export_inca_a2l
+                   ).pack(side="left", padx=(8, 0))
         self.inca_status = tk.StringVar()
         self.label(output, self.inca_status, 9, "#afc1cc").pack(side="left", padx=10)
         root.after(80, self.refresh)
@@ -675,30 +677,39 @@ class Dashboard:
             self.inca_stop.set()
             self.inca_button.configure(state="disabled")
             return
+        self.inca_stop = threading.Event()
+        self.inca_button.configure(state="disabled")
+        self.inca_status.set(self.tr("正在启动"))
+        threading.Thread(target=self.inca_worker, args=(self.inca_stop,), daemon=True).start()
+
+    def export_inca_a2l(self):
+        downloads = Path.home() / "Downloads"
         target = filedialog.asksaveasfilename(
             parent=self.root, title=self.tr("保存 INCA 设备描述"),
             defaultextension=".a2l", initialfile="DMC600.a2l",
+            initialdir=downloads if downloads.is_dir() else Path.home(),
             filetypes=[("ASAP2", "*.a2l")],
         )
         if not target:
             return
         path = Path(target)
         if path.suffix.lower() != ".a2l":
-            messagebox.showerror(self.tr("INCA 输出失败"),
+            messagebox.showerror(self.tr("保存 INCA 设备描述失败"),
                                  self.tr("文件扩展名与所选格式不符"), parent=self.root)
             return
-        self.inca_stop = threading.Event()
-        self.inca_button.configure(state="disabled")
-        self.inca_status.set(self.tr("正在启动"))
-        threading.Thread(target=self.inca_worker, args=(path, self.inca_stop), daemon=True).start()
-
-    def inca_worker(self, path, stop):
-        def on_listening():
+        try:
             write_a2l(path, PORT)
-            self.events.put(("inca_started", path))
+        except OSError as error:
+            messagebox.showerror(self.tr("保存 INCA 设备描述失败"), str(error), parent=self.root)
+            return
+        self.storage_status.set(self.tr("已保存 {0}").format(path.name))
+
+    def inca_worker(self, stop):
+        def on_listening():
+            self.events.put(("inca_started", None))
 
         async def run():
-            task = asyncio.create_task(serve(PORT, self.inca_snapshot.read, path.name,
+            task = asyncio.create_task(serve(PORT, self.inca_snapshot.read, "DMC600.a2l",
                                              address_base=ADDRESS, on_listening=on_listening))
             try:
                 while not task.done() and not stop.is_set():
@@ -846,7 +857,7 @@ class Dashboard:
                 elif kind == "inca_started":
                     if not self.closing:
                         self.inca_button.configure(text=self.tr("停止 INCA 输出"), state="normal")
-                        self.inca_status.set(f"XCP/TCP · {HOST}:{PORT} · {payload.name}")
+                        self.inca_status.set(f"XCP/TCP · {HOST}:{PORT}")
                 elif kind == "inca_done":
                     self.inca_stop = None
                     self.inca_button.configure(text=self.tr("启动 INCA 输出"), state="normal")

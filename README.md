@@ -32,7 +32,7 @@ The plot defaults to a 30-second window and automatic Y-axis scaling. The BLE qu
 
 ## Live measurements in INCA
 
-Connect the meter, select **Start INCA output** and save the A2L. In INCA, assign the A2L project to a separate Ethernet XCP device at `127.0.0.1:15555` over TCP, then select the `DMC600_*` channels. The dashboard shares its BLE connection with INCA. INCA offers 200 ms and 500 ms rasters, with 500 ms as the A2L default. The dashboard's BLE query interval is set separately.
+Connect the meter and select **Start INCA output**. On first setup, select **Export INCA A2L** to save the device description, then assign the A2L project to a separate Ethernet XCP device at `127.0.0.1:15555` over TCP. Select the `DMC600_*` channels. The dashboard shares its BLE connection with INCA. INCA offers 200 ms and 500 ms rasters, with 500 ms as the A2L default. The dashboard's BLE query interval is set separately.
 
 The dashboard publishes live samples. When the dashboard is disconnected or playing a recording, INCA receives invalid status and missing values. Stop any standalone bridge using port 15555 before starting dashboard output.
 
