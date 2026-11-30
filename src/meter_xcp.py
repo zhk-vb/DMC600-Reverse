@@ -230,7 +230,7 @@ class Session:
                 yield header + b"".join(memory[address:address + size] for address, size in entries)
 
 
-async def serve(port, snapshot, a2l_name, *, address_base):
+async def serve(port, snapshot, a2l_name, *, address_base, on_listening=None):
     clients = set()
 
     async def handle(reader, writer):
@@ -276,9 +276,11 @@ async def serve(port, snapshot, a2l_name, *, address_base):
             clients.discard(task)
 
     server = await asyncio.start_server(handle, HOST, port)
-    LOG.info("XCP/TCP: %s:%s", HOST, port)
     async with server:
         try:
+            LOG.info("XCP/TCP: %s:%s", HOST, port)
+            if on_listening is not None:
+                on_listening()
             await server.serve_forever()
         finally:
             for task in tuple(clients):

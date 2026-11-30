@@ -18,6 +18,8 @@ from bleak import BleakClient, BleakScanner
 
 from meter_locale import translate_message
 from meter_ascii import AsciiWriter, DxlWriter, MeasurementTextWriter
+from meter_inca import ADDRESS, Snapshot, write_a2l
+from meter_xcp import HOST, PORT, serve
 
 from meter_protocol import (
     CMD, DATA, Measurement, MeterSettings, NotificationStream, Reading,
@@ -269,6 +271,8 @@ class Dashboard:
         self.record_name = None
         self.record_path = None
         self.pending_replay = None
+        self.inca_snapshot = Snapshot()
+        self.inca_stop = None
         root.title(self.tr("DMC-600 · 实时仪表盘"))
         root.geometry("1160x780" if language == "en" else "1120x780")
         root.minsize(990 if language == "en" else 850, 700)
@@ -370,8 +374,12 @@ class Dashboard:
 
         self.canvas = tk.Canvas(root, bg="#18242f", highlightbackground="#304353", highlightthickness=1)
         self.canvas.pack(fill="both", expand=True, padx=24, pady=(0, 12))
-        self.label(root, self.tr("曲线显示蓝牙读数趋势  ·  同测档各通道独立绘制"),
-                   9, "#afc1cc").pack(anchor="w", padx=24, pady=(0, 16))
+        output = tk.Frame(root, bg="#111820")
+        output.pack(fill="x", padx=24, pady=(0, 16))
+        self.inca_button = ttk.Button(output, text=self.tr("启动 INCA 输出"), command=self.toggle_inca)
+        self.inca_button.pack(side="left")
+        self.inca_status = tk.StringVar()
+        self.label(output, self.inca_status, 9, "#afc1cc").pack(side="left", padx=10)
         root.after(80, self.refresh)
         if not args.replay and not getattr(args, "manual", False):
             root.after(250, self.auto_start)
@@ -638,6 +646,7 @@ class Dashboard:
             return
         if self.running:
             self.stop.set()
+            self.inca_snapshot.invalidate()
             self.button.configure(state="disabled")
             return
         self.data = DashboardData()
@@ -646,6 +655,7 @@ class Dashboard:
         self.pending_control = None
         self.remote_state.clear()
         self.live_reading = False
+        self.inca_snapshot.invalidate()
         self.control_status.set("")
         self.stop = threading.Event()
         self.running = True
@@ -659,6 +669,53 @@ class Dashboard:
         address = self.devices.get(self.device_selection.get(), "")
         threading.Thread(target=self.worker, args=(address, self.capture, bool(address)),
                          daemon=True).start()
+
+    def toggle_inca(self):
+        if self.inca_stop is not None:
+            self.inca_stop.set()
+            self.inca_button.configure(state="disabled")
+            return
+        target = filedialog.asksaveasfilename(
+            parent=self.root, title=self.tr("保存 INCA 设备描述"),
+            defaultextension=".a2l", initialfile="DMC600.a2l",
+            filetypes=[("ASAP2", "*.a2l")],
+        )
+        if not target:
+            return
+        path = Path(target)
+        if path.suffix.lower() != ".a2l":
+            messagebox.showerror(self.tr("INCA 输出失败"),
+                                 self.tr("文件扩展名与所选格式不符"), parent=self.root)
+            return
+        self.inca_stop = threading.Event()
+        self.inca_button.configure(state="disabled")
+        self.inca_status.set(self.tr("正在启动"))
+        threading.Thread(target=self.inca_worker, args=(path, self.inca_stop), daemon=True).start()
+
+    def inca_worker(self, path, stop):
+        def on_listening():
+            write_a2l(path, PORT)
+            self.events.put(("inca_started", path))
+
+        async def run():
+            task = asyncio.create_task(serve(PORT, self.inca_snapshot.read, path.name,
+                                             address_base=ADDRESS, on_listening=on_listening))
+            try:
+                while not task.done() and not stop.is_set():
+                    await asyncio.sleep(0.08)
+                if task.done():
+                    await task
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+        error = None
+        try:
+            asyncio.run(run())
+        except OSError as failure:
+            error = str(failure)
+        finally:
+            self.events.put(("inca_done", error))
 
     def worker(self, address, capture, explicit=False):
         async def session():
@@ -717,7 +774,9 @@ class Dashboard:
     def close(self):
         self.closing = True
         self.stop.set()
-        if not self.running:
+        if self.inca_stop is not None:
+            self.inca_stop.set()
+        if not self.running and self.inca_stop is None:
             self.root.destroy()
 
     def refresh(self):
@@ -731,6 +790,7 @@ class Dashboard:
                         self.status.set(self.tr("实时读取"))
                 elif kind == "retry":
                     self.live_reading = False
+                    self.inca_snapshot.invalidate()
                     self.remote_state.clear()
                     self.data.hold = None
                     if self.pending_control:
@@ -749,6 +809,9 @@ class Dashboard:
                             self.pending_control = None
                             self.control_status.set(self.tr("仪表已确认控制"))
                 elif kind == "packet":
+                    stamp, _, reading, hold = payload
+                    if reading is not None and self.capture is None and not self.stop.is_set():
+                        self.inca_snapshot.update(stamp, reading, hold, self.recording_utc_offset)
                     self.history.append(payload)
                     while self.history[0][0] < payload[0] - SNAPSHOT_WINDOW:
                         self.history.popleft()
@@ -780,9 +843,20 @@ class Dashboard:
                     self.data.hold = payload
                 elif kind == "status":
                     self.status.set(payload)
+                elif kind == "inca_started":
+                    if not self.closing:
+                        self.inca_button.configure(text=self.tr("停止 INCA 输出"), state="normal")
+                        self.inca_status.set(f"XCP/TCP · {HOST}:{PORT} · {payload.name}")
+                elif kind == "inca_done":
+                    self.inca_stop = None
+                    self.inca_button.configure(text=self.tr("启动 INCA 输出"), state="normal")
+                    self.inca_status.set("")
+                    if payload and not self.closing:
+                        messagebox.showerror(self.tr("INCA 输出失败"), payload, parent=self.root)
                 elif kind == "done":
                     self.running = False
                     self.live_reading = False
+                    self.inca_snapshot.invalidate()
                     if self.pending_control:
                         self.pending_control = None
                         self.control_status.set(self.tr("连接结束，控制未确认"))
@@ -792,15 +866,15 @@ class Dashboard:
                     self.device_selector.configure(state="readonly")
                     self.button.configure(state="normal",
                                           text=self.tr("回放样本") if self.capture else self.tr("连接"))
-                    if self.closing:
-                        self.root.destroy()
-                        return
-                    if pending := self.pending_replay:
+                    if not self.closing and (pending := self.pending_replay):
                         self.pending_replay = None
                         self.capture = pending
                         self.toggle()
         except Empty:
             pass
+        if self.closing and not self.running and self.inca_stop is None:
+            self.root.destroy()
+            return
         now = time.monotonic()
         if self.pending_control:
             _, _, sent = self.pending_control

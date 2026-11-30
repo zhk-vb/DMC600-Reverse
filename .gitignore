@@ -10,9 +10,11 @@
 !/src/bt_scan.py
 !/src/meter_ascii.py
 !/src/meter_dashboard.py
+!/src/meter_inca.py
 !/src/meter_locale.py
 !/src/meter_protocol.py
 !/src/meter_record.py
+!/src/meter_xcp.py
 !/docs/
 /docs/*
 !/docs/PROTOCOL.md
@@ -30,6 +32,5 @@
 !/experiments/inca/
 /experiments/inca/*
 !/experiments/inca/bridge.py
-!/experiments/inca/xcp.py
 !/experiments/inca/README.md
 !/experiments/inca/verify.py

@@ -4,25 +4,31 @@ import asyncio
 import math
 import socket
 import struct
+import sys
 import time
+from pathlib import Path
 
-from bridge import ADDRESS, EVENT_NAMES, SIGNALS, Source, VALUE_SIZE
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from meter_inca import ADDRESS, SIGNALS, Snapshot, VALUE_SIZE
 from meter_protocol import Measurement
-from xcp import HEADER, HOST, serve
+from meter_xcp import EVENT_NAMES, HEADER, HOST, serve
 
 
 async def verify(port):
-    source = Source(200, None, False)
+    source = Snapshot()
     reading = Measurement(1, 12.5, 2, 2, 1, b"", b"")
-    source.put(("packet", (time.monotonic(), b"", reading, False)))
-    memory = struct.unpack("<" + "d" * len(SIGNALS), source.snapshot())
+    stamp = time.monotonic()
+    offset = time.time() - stamp
+    source.update(stamp, reading, False, offset)
+    memory = struct.unpack("<" + "d" * len(SIGNALS), source.read())
     assert memory[SIGNALS.index("Voltage_V")] == 12.5
     assert memory[SIGNALS.index("Mode")] == 1
     assert memory[SIGNALS.index("Status")] == 0
     assert memory[SIGNALS.index("Hold")] == 0
     assert math.isfinite(memory[SIGNALS.index("UTC_s")])
 
-    server = asyncio.create_task(serve(port, source.snapshot, "DMC600.a2l", address_base=ADDRESS))
+    server = asyncio.create_task(serve(port, source.read, "DMC600.a2l", address_base=ADDRESS))
     writer = None
     try:
         for attempt in range(20):
@@ -68,11 +74,11 @@ async def verify(port):
                           bytes((0xFF, 0x84, 2, len(name), (20, 50)[index], 7, 0)))
             await command(bytes((0xF5, len(name))), b"\xff" + name.encode())
 
-        source.stamp -= 3
+        source.update(stamp - 3, reading, False, offset)
         await command(struct.pack("<BBBBI", 0xF4, 8, 0, 0,
                                   ADDRESS + SIGNALS.index("Status") * VALUE_SIZE),
                       b"\xff" + struct.pack("<d", 2))
-        source.stamp = time.monotonic()
+        source.update(stamp, reading, False, offset)
         await command("d6")
         await command("d5000200")
         await command("d400000001")
