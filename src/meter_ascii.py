@@ -29,6 +29,17 @@ SIGNAL_UNITS = {
 }
 
 
+def measurement_values(reading, hold):
+    values = {"Mode": reading.mode_code, "Status": STATUS[reading.state]}
+    if hold is not None:
+        values["Hold"] = int(hold)
+    for channel in (reading, *(reading.power_channels or ())):
+        if channel.state == "ok" and math.isfinite(channel.raw_value) and channel.unit in UNITS:
+            signal, factor = UNITS[channel.unit]
+            values[signal] = channel.raw_value * factor
+    return values
+
+
 class MeasurementTextWriter:
     def __init__(self, target, *, utc_offset=None):
         self.target = target
@@ -40,15 +51,10 @@ class MeasurementTextWriter:
         if reading is None:
             return
         instant = format(stamp - origin, ".9f")
-        values = {"Mode": reading.mode_code, "Status": STATUS[reading.state]}
+        values = {name: format(value, ".12g")
+                  for name, value in measurement_values(reading, hold).items()}
         if self.utc_offset is not None:
             values["UTC_s"] = format(stamp + self.utc_offset, ".6f")
-        if hold is not None:
-            values["Hold"] = int(hold)
-        for channel in (reading, *(reading.power_channels or ())):
-            if channel.state == "ok" and math.isfinite(channel.raw_value) and channel.unit in UNITS:
-                signal, factor = UNITS[channel.unit]
-                values[signal] = format(channel.raw_value * factor, ".12g")
         self.write_sample(instant, values)
 
 

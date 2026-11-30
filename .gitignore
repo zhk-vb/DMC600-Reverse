@@ -25,3 +25,11 @@
 /tools/*
 !/tools/verify.py
 !/tools/build_windows.ps1
+!/experiments/
+/experiments/*
+!/experiments/inca/
+/experiments/inca/*
+!/experiments/inca/bridge.py
+!/experiments/inca/xcp.py
+!/experiments/inca/README.md
+!/experiments/inca/verify.py
